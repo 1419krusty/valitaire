@@ -18,7 +18,7 @@ offline() {
 pids=""
 run() { "$@" & pids="$pids $!"; }
 run offline
-run "$JSC" js/engine.js tests/rules.js
+run "$JSC" js/engine.js js/personal.js js/party.js tests/rules.js
 run "$JSC" js/engine.js tests/random.js
 for d in 1 3; do run "$JSC" js/engine.js js/deals.js tests/hints.js -- $d; done
 for p in 0 1 2 3; do run "$JSC" js/engine.js js/deals.js tools/solve.js tests/deals.js -- $p 4; done

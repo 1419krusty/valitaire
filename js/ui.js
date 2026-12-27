@@ -37,6 +37,8 @@
   let busyUntil = 0;           // no taps while dealing
   let size = null;             // measurements from the last layout
   let drag = null;
+  let party = null;            // the ending, while it is on the screen
+  const backImage = new Image();
   let lastTap = { at: 0, x: 0, y: 0 };
   const cards = {};            // card -> { el, x, y, z, down }
   const places = {};           // card -> { pile, count }: where it is, and how many cards it lifts
@@ -67,7 +69,8 @@
   function build() {
     Object.keys(P.colors).forEach((name) => document.documentElement.style.setProperty(name, P.colors[name]));
     el('title').textContent = P.title;
-    const back = 'url("data:image/svg+xml,' + encodeURIComponent(P.cardBack) + '")';
+    backImage.src = 'data:image/svg+xml,' + encodeURIComponent(P.cardBack);
+    const back = 'url("' + backImage.src + '")';
 
     K.SUITS.concat(['w', 'd', '0', '1', '2', '3', '4', '5', '6']).forEach((pile) => {
       const slot = document.createElement('div');
@@ -185,7 +188,7 @@
     }
     save();
     refresh();
-    if (K.won(game)) { stopFinishing(); setTimeout(celebrate, GLIDE); }
+    if (K.won(game)) { stopFinishing(); setTimeout(() => celebrate(false), GLIDE); }
   }
 
   // Winnable deals only, and none twice until all have been played.
@@ -202,12 +205,12 @@
     stopFinishing();
     unhint();
     closeSheet();
+    endParty();
     game = K.deal(seed, settings.draw);
     counted = false;
     save();
     // Gather every card on the deck, then send them out.
     Object.values(cards).forEach((c) => {
-      c.el.getAnimations().forEach((a) => a.cancel());
       c.el.classList.add('jump', 'down');
       c.down = true;
       c.x = size.x(6);
@@ -294,35 +297,28 @@
     menu();
   }
 
-  function winSheet(cls) {
-    const words = P.winMessages[game.seed % P.winMessages.length];
-    openSheet('<h1>' + words + '</h1>' + statsHtml() + choice('Play Again', 'deal'), cls);
+  // The tornado and the winning words (see js/party.js), with the stats below.
+  // `instant` shows just the words, as when the game is opened after a win.
+  function celebrate(instant) {
+    if (!K.won(game)) { return; }
+    endParty();
+    openSheet(statsHtml() + choice('Play Again', 'deal'), 'won');
+    const box = board.getBoundingClientRect(), panel = sheet.firstChild.getBoundingClientRect();
+    party = root.Party.play({
+      lines: P.winWords,
+      area: { left: box.left + box.width * 0.04, top: box.top - 10, width: box.width * 0.92, height: panel.top - box.top - 6 },
+      piles: K.SUITS.map((s, i) => ({ x: box.left + size.x(i), y: box.top + size.top, suit: s })),
+      cardWidth: size.w, paths: SUIT_PATHS, back: backImage,
+      instant: instant || still,
+      onWords: () => sheet.classList.add('ready')
+    });
+    board.classList.add('empty');              // the canvas draws the cards from here on
   }
 
-  // The cards leap off the foundations and bounce away.
-  function celebrate() {
-    if (!K.won(game)) { return; }
-    winSheet('won');
-    if (still) { return; }
-    const floor = root.innerHeight - board.getBoundingClientRect().top - size.h;
-    for (let r = 12, n = 0; r >= 0; r--) {
-      K.SUITS.forEach((s) => {
-        const c = cards[K.RANKS[r] + s], frames = [];
-        let x = c.x, y = c.y, vy = -Math.random() * 9;
-        const vx = (Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 5);
-        for (let t = 0; t < 130 && x > -size.w * 1.5 && x < board.clientWidth + size.w; t++) {
-          if (t % 3 === 0) { frames.push({ transform: 'translate(' + x + 'px,' + y + 'px)' }); }
-          x += vx;
-          vy += 0.9;
-          y += vy;
-          if (y > floor) { y = floor; vy *= -0.78; }
-        }
-        frames.push({ transform: 'translate(' + (vx > 0 ? board.clientWidth + size.w * 2 : -size.w * 3) + 'px,' + y + 'px)' });
-        c.el.style.zIndex = 300 - n;      // kings leave first, from the top
-        c.el.animate(frames, { duration: frames.length * 50, delay: n * 60, fill: 'forwards' });
-        n++;
-      });
-    }
+  function endParty() {
+    if (party) { party.stop(); }
+    party = null;
+    board.classList.remove('empty');
   }
 
   const actions = {
@@ -356,7 +352,7 @@
     if (!button || button.disabled) { return; }
     const action = button.dataset.do;
     // Once it is finishing or won, the bar waits for the win screen.
-    if ((finishing !== null || (K.won(game) && sheet.hidden))) { return; }
+    if (finishing !== null || (K.won(game) && !sheet.classList.contains('ready'))) { return; }
     if (Date.now() < busyUntil && !button.closest('#sheet')) { return; }
     actions[action]();
   });
@@ -491,8 +487,10 @@
   function fit() {
     if (!board.clientWidth || !board.clientHeight) { return; }
     measure();
-    if (drag || K.won(game)) { return; }
+    if (drag) { return; }
     snap(refresh);
+    const body = document.body.getBoundingClientRect();
+    if (party && (party.width !== body.width || party.height !== body.height)) { celebrate(true); }
   }
   root.addEventListener('resize', fit);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { fit(); } });
@@ -503,7 +501,7 @@
   measure();
   if (load()) {
     snap(refresh);
-    if (K.won(game)) { winSheet(); }
+    if (K.won(game)) { celebrate(true); }
   } else {
     start(nextSeed());
   }

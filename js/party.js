@@ -1,0 +1,236 @@
+/*
+ * The ending. The cards pour off the foundations into a tornado, then fly out
+ * and land as small cards that spell the winning words. There are more letters
+ * than one deck can fill, so the deck repeats.
+ *
+ * Everything is drawn on one canvas. A frame depends only on the time, so the
+ * finished words can also be drawn at once, without the show.
+ */
+(function (root) {
+  'use strict';
+
+  // Seconds.
+  const POUR = 1.7;            // until the last card has left the foundations
+  const RISE = 1;              // each card's trip into the tornado
+  const LEAVE = 4.6;           // when the first letter starts to form
+  const PER_LETTER = 0.15;     // between letters
+  const FLY = 0.95;            // each card's trip to its letter
+  const WAVE = 1.2;            // how long a ripple takes to cross the finished words
+  const HOP = 0.5;             // each card's part in it
+  const SHAPE = 1.45;          // a card's height for its width
+
+  // Capitals five dots wide and seven tall, one row per number.
+  const FONT = {
+    A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14],
+    D: [30, 17, 17, 17, 17, 17, 30], E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16],
+    G: [14, 17, 16, 23, 17, 17, 14], H: [17, 17, 17, 31, 17, 17, 17], I: [14, 4, 4, 4, 4, 4, 14],
+    J: [7, 2, 2, 2, 2, 18, 12], K: [17, 18, 20, 24, 20, 18, 17], L: [16, 16, 16, 16, 16, 16, 31],
+    M: [17, 27, 21, 21, 17, 17, 17], N: [17, 17, 25, 21, 19, 17, 17], O: [14, 17, 17, 17, 17, 17, 14],
+    P: [30, 17, 17, 30, 16, 16, 16], Q: [14, 17, 17, 17, 21, 18, 13], R: [30, 17, 17, 30, 20, 18, 17],
+    S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4], U: [17, 17, 17, 17, 17, 17, 14],
+    V: [17, 17, 17, 17, 17, 10, 4], W: [17, 17, 17, 21, 21, 27, 17], X: [17, 17, 10, 4, 10, 17, 17],
+    Y: [17, 17, 10, 4, 4, 4, 4], Z: [31, 1, 2, 4, 8, 16, 31], '!': [4, 4, 4, 4, 4, 0, 4]
+  };
+
+  // The dots of a line of words, as { col, row, letter }, and how wide it is.
+  function dotsOf(line) {
+    const dots = [];
+    let left = 0;
+    [...line].forEach((ch, letter) => {
+      if (ch === ' ') { left += 3; return; }
+      const rows = FONT[ch], used = rows.reduce((a, b) => a | b, 0);
+      const cols = [0, 1, 2, 3, 4].filter((c) => used & (16 >> c));       // narrow letters take less room
+      rows.forEach((bits, row) => cols.forEach((c) => {
+        if (bits & (16 >> c)) { dots.push({ col: left + c - cols[0], row: row, letter: letter }); }
+      }));
+      left += cols[cols.length - 1] - cols[0] + 2;
+    });
+    return { dots: dots, width: left - 1 };
+  }
+
+  // Where every small card lands, inside `area`.
+  function arrange(lines, area) {
+    const set = lines.map(dotsOf), widest = Math.max(...set.map((l) => l.width)), rows = lines.length * 8.2 - 1.2;
+    const cellH = Math.min(area.width / widest * 1.4, area.height / rows), cellW = Math.min(area.width / widest, cellH);
+    const top = area.top + (area.height - rows * cellH) / 2, spots = [];
+    let letters = 0;
+    set.forEach((l, n) => {
+      const left = area.left + (area.width - l.width * cellW) / 2;
+      l.dots.forEach((d) => spots.push({
+        x: left + (d.col + 0.5) * cellW, y: top + (n * 8.2 + d.row + 0.5) * cellH, letter: letters + d.letter, line: n
+      }));
+      letters += [...lines[n]].length;
+    });
+    return { spots: spots, letters: letters, size: cellW * 0.95 };
+  }
+
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const smooth = (v) => v * v * (3 - 2 * v);
+  const land = (v) => 1 + 2.2 * Math.pow(v - 1, 3) + 1.2 * Math.pow(v - 1, 2);     // goes a touch too far, then back
+
+  /* ---- Pictures of the cards ---- */
+
+  function picture(w, draw) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = Math.round(w * SHAPE);
+    const g = c.getContext('2d');
+    g.beginPath();
+    const r = w * 0.11, h = c.height;
+    g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r);
+    g.closePath();
+    g.clip();
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, w, h);
+    draw(g, w, h);
+    g.lineWidth = w * 0.05;
+    g.strokeStyle = 'rgba(0,0,0,.55)';
+    g.stroke();
+    return c;
+  }
+
+  function face(card, w, paths) {
+    const suit = new Path2D(paths[card[1]]), red = card[1] === 'H' || card[1] === 'D';
+    return picture(w, (g) => {
+      const put = (x, y, size) => {
+        g.save(); g.translate(x * w, y * w); g.scale(size * w / 100, size * w / 100); g.fill(suit); g.restore();
+      };
+      g.fillStyle = red ? '#c4001a' : '#111';
+      g.font = '700 ' + w * 0.5 + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+      g.textBaseline = 'top';
+      g.fillText(card[0] === 'T' ? '10' : card[0], w * 0.07, w * 0.06, w * 0.5);
+      put(0.62, 0.08, 0.32);
+      put(0.18, 0.72, 0.64);
+    });
+  }
+
+  /* ---- The show ----
+   * o.lines     the words, one string for each line
+   * o.area      where they go: { left, top, width, height } on the screen
+   * o.piles     the four foundations: { x, y, suit }, by their top left corners
+   * o.cardWidth, o.paths (suit shapes), o.back (an image for the card backs)
+   * o.instant   skip the show
+   * o.onWords   called once, when the words are ready
+   */
+  function play(o) {
+    const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+    canvas.id = 'party';
+    document.body.appendChild(canvas);
+    const box = canvas.getBoundingClientRect(), W = box.width, H = box.height, sharp = Math.min(root.devicePixelRatio || 1, 3);
+    canvas.width = W * sharp;
+    canvas.height = H * sharp;
+
+    const plan = arrange(o.lines, o.area), count = plan.spots.length, wide = Math.min(W, H * 0.6);
+    const pics = {}, RANKS = 'KQJT98765432A';
+    const backPic = picture(Math.round(o.cardWidth * 2), (c, w, h) => { try { c.drawImage(o.back, 0, 0, w, h); } catch (e) { c.fillStyle = '#24508f'; c.fillRect(0, 0, w, h); } });
+    const wordsAt = LEAVE + plan.letters * PER_LETTER + FLY + 0.25, end = wordsAt + WAVE + HOP;
+
+    // Which spot each card heads for is mixed up, so every letter is drawn from
+    // all over the tornado.
+    const order = plan.spots.map((s, i) => i);
+    for (let i = count - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+
+    const cards = order.map((n, i) => {
+      const spot = plan.spots[n], pile = o.piles[i % 4], name = RANKS[Math.floor(i / 4) % 13] + pile.suit;
+      pics[name] = pics[name] || face(name, Math.round(o.cardWidth * 2), o.paths);
+      const rand = Math.random;
+      return {
+        pic: pics[name], spot: spot, i: i,
+        fromX: pile.x + o.cardWidth / 2, fromY: pile.y + o.cardWidth * SHAPE / 2,
+        start: i / count * POUR,
+        leave: LEAVE + spot.letter * PER_LETTER + rand() * 0.25,
+        high: Math.pow(rand(), 0.75), wide: 0.7 + rand() * 0.45, around: rand() * Math.PI * 2, phase: rand() * 6.28,
+        roll: (rand() - 0.5) * 5, flip: 3 + rand() * 5
+      };
+    });
+
+    const turned = (t) => 3 * t + 0.75 * t * t;                      // spins faster and faster
+    const middle = (t, h) => W / 2 + Math.sin(t * 1.6) * wide * 0.11 + Math.sin(t * 2.7 + h * 4) * wide * 0.05;
+    const reach = (h) => wide * (0.05 + 0.4 * Math.pow(h, 1.4));
+    const level = (h) => H * 0.9 - h * H * 0.76;
+
+    // Where a card is, before drawing: { x, y, w, roll, flip, depth }.
+    function place(c, t) {
+      if (t < c.start) { return { x: c.fromX, y: c.fromY, w: o.cardWidth, roll: 0, flip: 0, depth: -10 - c.i }; }
+      const h = clamp(c.high + 0.07 * Math.sin(t * 1.3 + c.phase)), angle = c.around + turned(t) * (1.35 - 0.75 * h), r = reach(h) * c.wide;
+      const near = Math.sin(angle), age = t - c.start;
+      const p = {
+        x: middle(t, h) + Math.cos(angle) * r, y: level(h) + near * r * 0.28,
+        w: o.cardWidth * (0.6 + 0.25 * near), roll: c.roll * age, flip: c.flip * age, depth: near
+      };
+      const up = smooth(clamp(age / RISE));
+      p.x = c.fromX + (p.x - c.fromX) * up;
+      p.y = c.fromY + (p.y - c.fromY) * up;
+      p.w = o.cardWidth + (p.w - o.cardWidth) * up;
+
+      const out = clamp((t - c.leave) / FLY);
+      if (out > 0) {
+        const e = land(out), s = smooth(out);
+        p.x += (c.spot.x - p.x) * e;
+        p.y += (c.spot.y - p.y) * e;
+        p.w += (plan.size - p.w) * s;
+        p.roll *= 1 - s;
+        p.flip *= 1 - s;
+        p.depth += 3 * s;
+        const ripple = (t - wordsAt - (c.spot.x / W + c.spot.line * 0.35) / (0.65 + 0.35 * o.lines.length) * WAVE) / HOP;
+        if (ripple > 0 && ripple < 1) {
+          p.y -= Math.sin(ripple * Math.PI) * plan.size * 0.9;
+          p.w *= 1 + 0.35 * Math.sin(ripple * Math.PI);
+          p.depth += 1;
+        }
+      }
+      return p;
+    }
+
+    // Faint rings of wind, so the funnel has a shape between the cards.
+    function wind(t) {
+      const strength = smooth(clamp((t - 0.4) / 1.2)) * (1 - smooth(clamp((t - LEAVE) / 1.4)));
+      if (!strength) { return; }
+      g.lineCap = 'round';
+      for (let i = 0; i < 26; i++) {
+        const h = i / 25, r = reach(h) * 1.05, a = turned(t) * (1.5 - 0.7 * h) + i * 2.4;
+        g.beginPath();
+        g.ellipse(middle(t, h), level(h), r, r * 0.28, 0, a, a + 3.6);
+        g.lineWidth = 1.5 + 5 * h;
+        g.strokeStyle = 'rgba(255,255,255,' + 0.13 * strength + ')';
+        g.stroke();
+      }
+    }
+
+    function draw(t) {
+      g.setTransform(sharp, 0, 0, sharp, 0, 0);
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = 'rgba(0,0,0,' + (0.45 * smooth(clamp(t / 1.5)) - 0.15 * smooth(clamp((t - LEAVE) / 2))) + ')';
+      g.fillRect(0, 0, W, H);
+      wind(t);
+      cards.map((c) => ({ c: c, p: place(c, t) })).sort((a, b) => a.p.depth - b.p.depth).forEach((d) => {
+        const p = d.p, turn = Math.cos(p.flip), h = p.w * SHAPE;
+        const cos = Math.cos(p.roll) * sharp, sin = Math.sin(p.roll) * sharp, thin = Math.max(0.06, Math.abs(turn));
+        g.setTransform(cos * thin, sin * thin, -sin, cos, p.x * sharp, p.y * sharp);
+        g.drawImage(turn >= 0 ? d.c.pic : backPic, -p.w / 2, -h / 2, p.w, h);
+      });
+    }
+
+    let time = 0, before = null, frame = null, told = false;
+    function step(now) {
+      // A pause, such as leaving the app, does not skip ahead.
+      time += before === null ? 0 : Math.min(0.05, (now - before) / 1000);
+      before = now;
+      draw(Math.min(time, end));
+      if (time >= wordsAt && !told) { told = true; canvas.className = 'done'; o.onWords(); }
+      frame = time < end ? root.requestAnimationFrame(step) : null;
+    }
+    function skip() { if (time < wordsAt) { time = wordsAt; } }
+
+    canvas.addEventListener('pointerdown', skip);
+    if (o.instant) { time = end; }
+    step(root.performance.now());
+
+    return {
+      width: W, height: H,
+      stop: () => { root.cancelAnimationFrame(frame); canvas.remove(); }
+    };
+  }
+
+  root.Party = { play, dotsOf, arrange, FONT };
+})(this);

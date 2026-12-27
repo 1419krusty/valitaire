@@ -5,14 +5,15 @@
 this.Personal = {
   title: 'Valitaire',
 
-  // One is picked at random after each win.
-  winMessages: ['You won!', 'Nicely done!', 'All fifty-two!', 'Beautiful!'],
+  // What the cards spell after a win, a line at a time. Capitals, spaces and !
+  // only. Five or so letters to a line look best.
+  winWords: ['GREAT', 'JOB', 'VAL!'],
 
   // Any of the colors named at the top of style.css can be changed here.
   colors: { '--table': '#14532d', '--table-dark': '#0f3f22', '--accent': '#ffd54a' },
 
   // A picture 100 wide and 145 tall. It fills the back of every card.
-  cardBack: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 145" preserveAspectRatio="none">' +
+  cardBack: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="145" viewBox="0 0 100 145" preserveAspectRatio="none">' +
     '<defs><pattern id="p" width="20" height="20" patternUnits="userSpaceOnUse">' +
     '<path d="M10 1L19 10L10 19L1 10z" fill="#3f6fb5"/><circle cx="10" cy="10" r="2.6" fill="#dbe7fa"/></pattern></defs>' +
     '<rect width="100" height="145" fill="#fff"/><rect x="6" y="6" width="88" height="133" rx="7" fill="#24508f"/>' +

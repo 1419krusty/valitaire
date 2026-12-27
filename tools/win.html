@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<!-- For trying the ending: replaces this browser's saved game with one that is a tap from winning. -->
+<meta charset="utf-8">
+<html lang="en">
+<title>Valitaire: almost won</title>
+<script src="../js/engine.js"></script>
+<script src="solve.js"></script>
+<script>
+const moves = Solver.solve(1, 15000);
+localStorage.setItem('valitaire-game', JSON.stringify({ seed: 1, draw: 3, moves: moves.slice(0, -1), counted: false }));
+location.replace('../');
+</script>

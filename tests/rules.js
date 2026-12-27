@@ -106,5 +106,15 @@ eq(K.hint(table(['4C|5S', '|6H'], {})), '011', 'hint: turn over a card');
 eq(K.hint(table(['|5S', '|7C'], { stock: ['6D'] })), 'd', 'hint: draw');
 eq(K.hint(table(['|5S', '|7C'], { stock: ['9D'] })), null, 'hint: nothing helps');
 
+// The winning words
+const words = Personal.winWords;
+eq(words.every((l) => [...l].every((ch) => ch === ' ' || Party.FONT[ch])), true, 'every winning letter can be drawn');
+eq(Object.values(Party.FONT).every((r) => r.length === 7 && r.every((n) => n >= 0 && n < 32)), true, 'letters are five by seven');
+eq(Party.dotsOf('L!').width, 7, 'narrow letters take less room');
+[[345, 420], [345, 250], [400, 700]].forEach((a) => {
+  const plan = Party.arrange(words, { left: 10, top: 50, width: a[0], height: a[1] });
+  eq(plan.spots.every((s) => s.x > 10 && s.x < 10 + a[0] && s.y > 50 && s.y < 50 + a[1]), true, 'the words fit in ' + a);
+});
+
 print('rules: ' + passed + ' passed, ' + failed + ' failed');
 if (failed) { quit(1); }
