@@ -48,20 +48,25 @@
     return { dots: dots, width: left - 1 };
   }
 
-  // Where every small card lands, inside `area`.
+  // Where every small card lands, inside `area`. Each line is as big as its
+  // width allows, up to a limit, so a long name does not shrink the other words.
   function arrange(lines, area) {
-    const set = lines.map(dotsOf), widest = Math.max(...set.map((l) => l.width)), rows = lines.length * 8.2 - 1.2;
-    const cellH = Math.min(area.width / widest * 1.4, area.height / rows), cellW = Math.min(area.width / widest, cellH);
-    const top = area.top + (area.height - rows * cellH) / 2, spots = [];
-    let letters = 0;
+    const set = lines.map(dotsOf), GAP = 1.2;                              // between lines, in rows
+    const wide = set.map((l) => Math.min(area.width / l.width, area.width / 29));
+    const tall = wide.map((w) => w * 1.4);
+    const needed = tall.reduce((sum, h) => sum + h * (7 + GAP), 0) - tall[tall.length - 1] * GAP;
+    const squeeze = Math.min(1, area.height / needed), spots = [];
+    let letters = 0, top = area.top + (area.height - needed * squeeze) / 2;
     set.forEach((l, n) => {
+      const cellH = tall[n] * squeeze, cellW = Math.min(wide[n], cellH);
       const left = area.left + (area.width - l.width * cellW) / 2;
       l.dots.forEach((d) => spots.push({
-        x: left + (d.col + 0.5) * cellW, y: top + (n * 8.2 + d.row + 0.5) * cellH, letter: letters + d.letter, line: n
+        x: left + (d.col + 0.5) * cellW, y: top + (d.row + 0.5) * cellH, size: cellW * 0.95, letter: letters + d.letter, line: n
       }));
+      top += cellH * (7 + GAP);
       letters += [...lines[n]].length;
     });
-    return { spots: spots, letters: letters, size: cellW * 0.95 };
+    return { spots: spots, letters: letters };
   }
 
   const clamp = (v) => Math.max(0, Math.min(1, v));
@@ -168,13 +173,13 @@
         const e = land(out), s = smooth(out);
         p.x += (c.spot.x - p.x) * e;
         p.y += (c.spot.y - p.y) * e;
-        p.w += (plan.size - p.w) * s;
+        p.w += (c.spot.size - p.w) * s;
         p.roll *= 1 - s;
         p.flip *= 1 - s;
         p.depth += 3 * s;
         const ripple = (t - wordsAt - (c.spot.x / W + c.spot.line * 0.35) / (0.65 + 0.35 * o.lines.length) * WAVE) / HOP;
         if (ripple > 0 && ripple < 1) {
-          p.y -= Math.sin(ripple * Math.PI) * plan.size * 0.9;
+          p.y -= Math.sin(ripple * Math.PI) * c.spot.size * 0.9;
           p.w *= 1 + 0.35 * Math.sin(ripple * Math.PI);
           p.depth += 1;
         }

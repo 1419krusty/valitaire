@@ -6,8 +6,8 @@ this.Personal = {
   title: 'Valitaire',
 
   // What the cards spell after a win, a line at a time. Capitals, spaces and !
-  // only. Five or so letters to a line look best.
-  winWords: ['GREAT', 'JOB', 'VAL!'],
+  // only. Up to about eight letters to a line.
+  winWords: ['GREAT', 'JOB', 'VALERIE!'],
 
   // Any of the colors named at the top of style.css can be changed here.
   colors: { '--table': '#14532d', '--table-dark': '#0f3f22', '--accent': '#ffd54a' },
