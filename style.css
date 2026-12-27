@@ -1,0 +1,147 @@
+/* ui.js works out where the cards go and how big they are. --w is a card's width. */
+:root {
+  --table: #14532d;
+  --table-dark: #0f3f22;
+  --accent: #ffd54a;
+  --red: #c4001a;
+  --black: #111;
+  --w: 50px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; overflow: hidden; background: var(--table); -webkit-text-size-adjust: 100%; }
+
+body {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  color: #fff;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { font: inherit; color: inherit; border: 0; background: none; touch-action: none; }
+
+#title { flex: none; height: 34px; line-height: 34px; text-align: center; font-size: 17px; font-weight: 600; opacity: .8; }
+
+#board { flex: 1 1 0; position: relative; min-height: 0; }
+
+/* ---- Cards and the empty places for them ---- */
+
+.slot, .card { position: absolute; left: 0; top: 0; width: var(--w); height: calc(var(--w) * 1.45); border-radius: calc(var(--w) * .11); }
+
+.slot { border: 1.5px solid rgba(255, 255, 255, .3); background: var(--table-dark); }
+.slot svg { position: absolute; left: 25%; top: 32%; width: 50%; opacity: .3; }
+
+.card { will-change: transform; transition: transform .22s ease-out; }
+.card.held, .card.jump { transition: none; }
+
+.side {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, .55);
+}
+.held .side { box-shadow: 0 5px 12px rgba(0, 0, 0, .45); }
+.back { background-size: 100% 100%; }
+.down .front, .card:not(.down) .back { display: none; }
+.turning .side { animation: turn .22s ease-out; }
+@keyframes turn { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.red { color: var(--red); }
+.black { color: var(--black); }
+.rank {
+  position: absolute;
+  left: 7%;
+  top: 2%;
+  font-size: calc(var(--w) * .5);
+  line-height: calc(var(--w) * .5);
+  font-weight: 700;
+  letter-spacing: -.06em;
+}
+.ten { left: 3%; letter-spacing: -.12em; }
+.front svg { position: absolute; }
+.front .small { right: 6%; top: 4%; width: 32%; }
+.front .large { left: 21%; bottom: 7%; width: 58%; }
+
+.shake .side { animation: shake .3s linear; }
+@keyframes shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-6%); } 40%, 80% { transform: translateX(6%); } }
+
+.glow::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 3px solid var(--accent);
+  box-shadow: 0 0 10px 2px var(--accent);
+  animation: glow 1.6s ease-in-out both;
+}
+@keyframes glow { 0%, 100% { opacity: 0; } 15%, 45%, 80% { opacity: 1; } 62% { opacity: .35; } }
+
+/* ---- Buttons ---- */
+
+#bar {
+  flex: none;
+  display: flex;
+  background: var(--table-dark);
+  padding: 6px 8px max(8px, calc(env(safe-area-inset-bottom) - 8px));
+}
+#bar button { flex: 1; height: 48px; font-size: 18px; font-weight: 600; border-radius: 12px; }
+#bar button:disabled { opacity: .35; }
+button:active { background: rgba(255, 255, 255, .18); }
+
+#finish { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 84px); text-align: center; z-index: 500; pointer-events: none; }
+#finish button { pointer-events: auto; }
+#finish button, .choice {
+  height: 54px;
+  padding: 0 34px;
+  border-radius: 27px;
+  background: var(--accent);
+  color: #111;
+  font-size: 20px;
+  font-weight: 700;
+}
+#finish button { box-shadow: 0 3px 12px rgba(0, 0, 0, .5); }
+
+/* ---- Menu, questions and winning ---- */
+
+#sheet { position: absolute; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, .5); }
+#sheet.won { animation: arrive .5s ease-out 1.6s both; }
+@keyframes arrive { from { opacity: 0; } to { opacity: 1; } }
+
+.panel { width: 100%; max-width: 340px; padding: 24px 20px 20px; border-radius: 22px; background: #fff; color: #111; text-align: center; }
+.panel h1 { font-size: 26px; line-height: 32px; }
+.panel p { margin-top: 8px; font-size: 18px; line-height: 25px; color: #444; }
+.panel .choice { display: block; width: 100%; margin-top: 12px; }
+.panel h1 + .choice, .panel p + .choice, .stats + .choice { margin-top: 20px; }
+.panel .plain { background: #e8ece9; }
+.panel button:active { filter: brightness(.9); }
+
+.stats { display: flex; margin-top: 16px; }
+.stats div { flex: 1; font-size: 16px; color: #444; }
+.stats b { display: block; font-size: 34px; line-height: 40px; color: #111; }
+
+.pick { display: flex; margin-top: 18px; padding: 3px; border-radius: 14px; background: #e8ece9; }
+.pick button { flex: 1; height: 46px; border-radius: 11px; font-size: 18px; font-weight: 600; }
+.pick .on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+
+#turn { display: none; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #turn { position: absolute; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: var(--table); font-size: 24px; font-weight: 600; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition-duration: .01s; }
+  .turning .side { animation: none; }
+  #sheet.won { animation-delay: 0s; }
+}

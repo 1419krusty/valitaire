@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Valitaire</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Valitaire">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="title"></div>
+<div id="board"></div>
+<div id="finish" hidden><button data-do="finish">Finish</button></div>
+<div id="bar">
+<button data-do="new">New</button>
+<button data-do="undo" id="undo">Undo</button>
+<button data-do="hint">Hint</button>
+<button data-do="menu">Menu</button>
+</div>
+<div id="sheet" hidden></div>
+<div id="turn">Turn your phone upright to play</div>
+<script src="js/engine.js"></script>
+<script src="js/deals.js"></script>
+<script src="js/personal.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

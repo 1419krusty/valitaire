@@ -1,0 +1,110 @@
+/* Run from the project folder: tests/run.sh */
+const K = this.Klondike;
+let passed = 0, failed = 0;
+function eq(got, want, what) {
+  if (JSON.stringify(got) === JSON.stringify(want)) { passed++; return; }
+  failed++; print('FAIL ' + what + '\n  got  ' + JSON.stringify(got) + '\n  want ' + JSON.stringify(want));
+}
+// A made-up position. cols: 'down cards|up cards', separated by spaces.
+function table(cols, more) {
+  const g = { seed: 1, draw: 1, stock: [], waste: [], found: { S: 0, H: 0, C: 0, D: 0 }, moves: [] };
+  const cards = (s) => s ? s.trim().split(' ').filter(Boolean) : [];
+  g.cols = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const parts = (cols[i] || '|').split('|');
+    return { down: cards(parts[0]), up: cards(parts[1]) };
+  });
+  return Object.assign(g, more);
+}
+const ok = (g, m, want, what) => eq(K.legal(g, m), want, what);
+
+// Dealing
+let g = K.deal(5, 1);
+eq(g.cols.map((c) => [c.down.length, c.up.length]), [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]], 'columns');
+eq([g.stock.length, g.waste.length], [24, 0], 'deck');
+eq(K.shuffled(5), K.shuffled(5), 'a seed always deals the same');
+eq(K.shuffled(5).join() === K.shuffled(6).join(), false, 'seeds differ');
+
+// Columns
+g = table(['|8S', '|9H', '|9S', '|TC 9D', '', '3C|KH QS', '|KD'], { waste: ['2S', 'KC'] });
+ok(g, '011', true, 'black 8 on red 9');
+ok(g, '021', false, 'black 8 on black 9');
+ok(g, '101', false, 'red 9 on black 8');
+ok(g, '041', false, 'only a king fills an empty column');
+ok(g, '542', true, 'king and its run fill an empty column');
+ok(g, '561', true, 'part of a run moves');
+ok(g, '562', false, 'king on a king');
+ok(g, '543', false, 'more cards than are face up');
+ok(g, '540', false, 'no cards');
+ok(g, 'w4', true, 'king from the waste to an empty column');
+ok(g, 'w6', false, 'king from the waste onto a king');
+ok(g, '001', false, 'a column onto itself');
+ok(g, '9f', false, 'no such column');
+ok(g, 'w', false, 'half a move');
+K.play(g, '542');
+eq([g.cols[5], g.cols[4].up], [{ down: [], up: ['3C'] }, ['KH', 'QS']], 'the hidden card turns over');
+
+// Foundations
+g = table(['|AS', '|3S', '|2S', '|3H'], { waste: ['AH'] });
+ok(g, '2f', false, 'a two needs its ace');
+K.play(g, '0f'); K.play(g, '2f');
+eq(g.found.S, 2, 'ace then two');
+ok(g, 'S3', true, 'a card can come back down');
+ok(g, 'S1', false, 'but only where it fits');
+ok(g, 'Sf', false, 'foundation to foundation');
+ok(g, 'H0', false, 'nothing on that foundation');
+K.play(g, 'S3');
+eq([g.found.S, g.cols[3].up], [1, ['3H', '2S']], 'after coming back down');
+let threw = false;
+try { K.play(g, '1f'); } catch (e) { threw = true; }
+eq(threw, true, 'illegal moves are refused');
+
+// The deck
+g = K.deal(5, 1);
+const deck = g.stock.slice();
+K.play(g, 'd');
+eq([g.waste, g.stock.length], [[deck[23]], 23], 'draw one');
+for (let i = 0; i < 23; i++) { K.play(g, 'd'); }
+eq(g.stock.length, 0, 'deck used up');
+K.play(g, 'd');
+eq([g.stock, g.waste], [deck, []], 'turned over in the same order');
+g = K.deal(5, 3); K.play(g, 'd');
+eq(g.waste, [deck[23], deck[22], deck[21]], 'draw three, last on top');
+g.stock = ['AS', '2S']; K.play(g, 'd');
+eq(g.stock.length, 0, 'draw what is left');
+ok(table([]), 'd', false, 'nothing to draw');
+
+// Undo and saving
+g = K.deal(5, 3);
+const start = JSON.stringify(g);
+['d', 'd', 'd'].forEach((m) => K.play(g, m));
+eq(K.undo(g).moves.length, 2, 'undo one');
+eq(JSON.stringify(K.undo(K.undo(K.undo(g)))), start, 'undo to the start');
+eq(JSON.stringify(K.undo(K.deal(5, 3))), start, 'undo with nothing to undo');
+eq(K.replay(5, 3, ['d', '9f']), null, 'a broken save is refused');
+eq(K.replay(5, 3, ['d', null]), null, 'a damaged save is refused');
+
+// Tapping
+g = table(['|2S', '|3H', '|3D', '|KS QH', '', '', '4C|KD'], { found: { S: 1, H: 0, C: 0, D: 0 }, waste: ['KC'] });
+eq(K.bestMove(g, '0', 1), '0f', 'foundation first');
+g.found.S = 0;
+eq(K.bestMove(g, '0', 1), '011', 'then a column');
+eq(K.bestMove(g, '3', 2), null, 'a settled king stays put');
+eq(K.bestMove(g, '6', 1), '641', 'a king covering cards moves');
+eq(K.bestMove(g, 'w', 1), 'w4', 'king from the waste');
+eq(K.bestMove(g, '1', 1), null, 'nowhere to go');
+
+// Finishing
+const nearly = { S: 12, H: 13, C: 13, D: 12 };
+eq(K.canFinish(table(['|KS'], { found: nearly, stock: ['KD'] })), true, 'draw one can finish from the deck');
+eq(K.canFinish(table(['|KS'], { found: nearly, stock: ['KD'], draw: 3 })), false, 'draw three cannot');
+eq(K.canFinish(table(['KD|KS'], { found: nearly })), false, 'not with a hidden card');
+eq(K.canFinish(table([], { found: { S: 13, H: 13, C: 13, D: 13 } })), false, 'not once won');
+
+// Hints
+eq(K.hint(table(['|5S', '|AH'], {})), '1f', 'hint: ace goes up');
+eq(K.hint(table(['4C|5S', '|6H'], {})), '011', 'hint: turn over a card');
+eq(K.hint(table(['|5S', '|7C'], { stock: ['6D'] })), 'd', 'hint: draw');
+eq(K.hint(table(['|5S', '|7C'], { stock: ['9D'] })), null, 'hint: nothing helps');
+
+print('rules: ' + passed + ' passed, ' + failed + ' failed');
+if (failed) { quit(1); }
