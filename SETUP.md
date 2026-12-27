@@ -3,7 +3,7 @@
 Do this once, on Wi-Fi. The game's address is: **https://1419krusty.github.io/valitaire/**
 
 1. Open the address in **Safari**.
-2. Tap the **Share** button (square with an arrow; it may be behind the **...** button), then **Add to Home Screen**, then **Add**.
+2. Tap the **Share** button (square with an arrow; on newer iPhones it is behind the **...** button). Tap **More** if you need to, then **Add to Home Screen**. Leave **Open as Web App** on and tap **Add**.
 3. Open the game **from its new icon** while still on Wi-Fi, and wait about 30 seconds. This step matters: the icon keeps its own copy and its own scores, separate from Safari's.
 4. To check it works without internet, turn on **Airplane Mode**, swipe the game away, and open it from the icon again.
 
