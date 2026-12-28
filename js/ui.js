@@ -15,7 +15,7 @@
   const SHAPE = 1.45;          // a card's height for its width; style.css matches
 
   // Other games live at the same web address, so every name starts with ours.
-  const KEYS = { game: 'valitaire-game', stats: 'valitaire-stats', settings: 'valitaire-settings', played: 'valitaire-played' };
+  const KEYS = { game: 'valitaire-game', stats: 'valitaire-stats', settings: 'valitaire-settings', played: 'valitaire-played', ending: 'valitaire-ending' };
 
   // Drawn rather than typed, because iOS can turn suit characters into emoji.
   const SUIT_PATHS = {
@@ -185,6 +185,7 @@
       stats.won++;
       stats.streak++;
       write(KEYS.stats, stats);
+      write(KEYS.ending, (read(KEYS.ending, 0) + 1) % P.endings.length);
     }
     save();
     refresh();
@@ -297,15 +298,17 @@
     menu();
   }
 
-  // The tornado and the winning words (see js/party.js), with the stats below.
+  // The show and the winning words (see js/party.js), with the stats below.
+  // Each win moves on to the next ending, and reopening the game keeps it.
   // `instant` shows just the words, as when the game is opened after a win.
   function celebrate(instant) {
     if (!K.won(game)) { return; }
     endParty();
     openSheet(statsHtml() + choice('Play Again', 'deal'), 'won');
+    const ending = P.endings[read(KEYS.ending, 0)] || P.endings[0];
     const box = board.getBoundingClientRect(), panel = sheet.firstChild.getBoundingClientRect();
     party = root.Party.play({
-      lines: P.winWords,
+      show: ending.show, lines: ending.words,
       area: { left: box.left + box.width * 0.04, top: box.top - 10, width: box.width * 0.92, height: panel.top - box.top - 6 },
       piles: K.SUITS.map((s, i) => ({ x: box.left + size.x(i), y: box.top + size.top, suit: s })),
       cardWidth: size.w, paths: SUIT_PATHS, back: backImage,

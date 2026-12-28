@@ -5,9 +5,13 @@
 this.Personal = {
   title: 'Valitaire',
 
-  // What the cards spell after a win, a line at a time. Capitals, spaces and !
-  // only. Up to about eight letters to a line.
-  winWords: ['GREAT', 'JOB', 'VALERIE!'],
+  // The endings, which take turns, one for each win. `show` is what the cards do
+  // ('tornado' or 'dance') and `words` is what they spell, a line at a time.
+  // Capitals, spaces and ! only. Up to about eight letters to a line.
+  endings: [
+    { show: 'tornado', words: ['GREAT', 'JOB', 'VALERIE!'] },
+    { show: 'dance', words: ['VALERIE', 'FOR THE', 'WIN!'] }
+  ],
 
   // Any of the colors named at the top of style.css can be changed here.
   colors: { '--table': '#14532d', '--table-dark': '#0f3f22', '--accent': '#ffd54a' },

@@ -11,8 +11,8 @@ Removing the icon also erases the saved game, wins and streak.
 
 # Changing the game later
 
-- Words (including what the cards spell after a win), colors and the card back are in `js/personal.js`. The page and this repo are public, so keep private things out.
-- To see the ending without playing, open https://1419krusty.github.io/valitaire/tools/win.html and tap **Finish**. It replaces the saved game in that browser and counts as a win there, so don't open it on Valerie's phone.
+- Words, the endings (what the cards do and spell after a win), colors and the card back are in `js/personal.js`. The page and this repo are public, so keep private things out.
+- To see the ending without playing, open https://1419krusty.github.io/valitaire/tools/win.html and tap **Finish**. The endings take turns, so open it again for the next one. It replaces the saved game in that browser and counts as a win there, so don't open it on Valerie's phone.
 - Run `tests/run.sh` after any change. It takes about ten seconds.
 - Raise `VERSION` in `sw.js` each time you publish, or phones keep the old copy. A phone picks up the new version when the game is opened on Wi-Fi, and shows it the next time after that.
 - Changing the shuffle in `js/engine.js` changes every deal, so `js/deals.js` has to be made again. `tools/solve.js` says how. It takes about three minutes.

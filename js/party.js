@@ -1,7 +1,11 @@
 /*
- * The ending. The cards pour off the foundations into a tornado, then fly out
- * and land as small cards that spell the winning words. There are more letters
- * than one deck can fill, so the deck repeats.
+ * The endings. In each one the cards leave the foundations, put on a show, and
+ * land as small cards that spell the winning words. There are more letters than
+ * one deck can fill, so the deck repeats.
+ *
+ *   tornado   the cards pour into a tornado, and the letters fly out of it
+ *   dance     the cards make a stick figure, who dances, leaps and bursts into
+ *             the letters
  *
  * Everything is drawn on one canvas. A frame depends only on the time, so the
  * finished words can also be drawn at once, without the show.
@@ -11,8 +15,10 @@
 
   // Seconds.
   const POUR = 1.7;            // until the last card has left the foundations
-  const RISE = 1;              // each card's trip into the tornado
-  const LEAVE = 4.6;           // when the first letter starts to form
+  const RISE = 1;              // each card's trip into the tornado, or to the dancer
+  const LEAVE = 4.6;           // when the first letter starts to leave the tornado
+  const BEAT = 0.42;           // of the dance
+  const BURST = 0.75;          // from the dancer bursting to the first letter starting to form
   const PER_LETTER = 0.15;     // between letters
   const FLY = 0.95;            // each card's trip to its letter
   const WAVE = 1.2;            // how long a ripple takes to cross the finished words
@@ -109,7 +115,236 @@
     });
   }
 
-  /* ---- The show ----
+  /* ---- The dancer ----
+   * Measured in body heights, from the ground up, with x = 0 in the middle.
+   * Limbs are [upper, lower] in degrees: 0 hangs down, 90 points out to its own
+   * side, 180 points up. Right means the right of the screen.
+   */
+  const TORSO = 0.29, HEAD = 0.105, ARM = 0.165, LEG = 0.215;
+  const DOTS = { head: 12, body: 6, arm: 7, leg: 10 };            // 12 + 6 + 14 + 20 = one deck
+
+  const pose = (armL, armR, legL, legR, lean, x) => ({ armL, armR, legL, legR, lean: lean || 0, x: x || 0 });
+  const mirror = (p) => pose(p.armR, p.armL, p.legR, p.legL, -p.lean, -p.x);
+  const POSES = {
+    stand: pose([22, 12], [22, 12], [9, 9], [9, 9]),
+    waveOut: pose([55, -50], [125, 120], [9, 9], [12, 12], 3),
+    waveIn: pose([55, -50], [125, 185], [9, 9], [12, 12], -3),
+    pointR: pose([50, -50], [132, 132], [32, 4], [20, 20], 9, 0.07),
+    kickR: pose([115, 140], [80, 60], [4, 4], [82, 68], -13, -0.05),
+    dip: pose([80, 170], [80, 170], [52, -22], [52, -22]),
+    open: pose([145, 165], [145, 165], [27, 27], [27, 27]),
+    shut: pose([25, 10], [25, 10], [4, 4], [4, 4]),
+    cheer: pose([138, 150], [138, 150], [22, 22], [22, 22])
+  };
+  POSES.pointL = mirror(POSES.pointR);
+  POSES.kickL = mirror(POSES.kickR);
+
+  // Steps are [pose, beats, hop, turns]. The dancer bursts at the top of the last.
+  const DANCE = [
+    ['waveOut', 1], ['waveIn', 1], ['waveOut', 1], ['waveIn', 1],
+    ['pointR', 1], ['pointL', 1], ['pointR', 1], ['pointL', 1],
+    ['kickR', 1, 0.05], ['kickL', 1, 0.05], ['kickR', 1, 0.05], ['kickL', 1, 0.05],
+    ['open', 1, 0.07], ['shut', 1, 0.07], ['open', 1, 0.07], ['shut', 1, 0.07],
+    ['dip', 1], ['shut', 2, 0.16, 1],
+    ['dip', 1.5], ['cheer', 2, 0.24]
+  ];
+
+  const mix = (a, b, v) => Array.isArray(a) ? a.map((n, i) => mix(n, b[i], v)) : a + (b - a) * v;
+  const blend = (a, b, v) => { const p = {}; Object.keys(a).forEach((k) => { p[k] = mix(a[k], b[k], v); }); return p; };
+
+  // Where the 52 cards go for a pose, as { x, y, roll }. The lower foot is on
+  // the ground, so bending the knees brings the whole body down.
+  function figure(p) {
+    const rad = Math.PI / 180, dots = [];
+    const limb = (from, side, angles, length) => {
+      const points = [from];
+      angles.forEach((a) => {
+        const last = points[points.length - 1];
+        points.push({ x: last.x + side * Math.sin(a * rad) * length, y: last.y - Math.cos(a * rad) * length });
+      });
+      return points;
+    };
+    const reach = (angles) => LEG * (Math.cos(angles[0] * rad) + Math.cos(angles[1] * rad));
+    const hip = { x: p.x, y: Math.max(reach(p.legL), reach(p.legR)) }, lean = p.lean * rad;
+    const up = (d) => ({ x: hip.x + Math.sin(lean) * d, y: hip.y + Math.cos(lean) * d });
+    // Cards along a line of equal pieces, each one turned to follow it.
+    const along = (points, n, first) => {
+      for (let i = 0; i < n; i++) {
+        const at = (first + (1 - first) * i / (n - 1)) * (points.length - 1), k = Math.min(points.length - 2, Math.floor(at));
+        const a = points[k], b = points[k + 1];
+        dots.push({ x: mix(a.x, b.x, at - k), y: mix(a.y, b.y, at - k), dx: a.x - b.x, dy: a.y - b.y });
+      }
+    };
+    along(limb(hip, -1, p.legL, LEG), DOTS.leg, 0.08);
+    along(limb(hip, 1, p.legR, LEG), DOTS.leg, 0.08);
+    along([up(TORSO), hip], DOTS.body, 0);
+    along(limb(up(TORSO * 0.88), -1, p.armL, ARM), DOTS.arm, 0.14);
+    along(limb(up(TORSO * 0.88), 1, p.armR, ARM), DOTS.arm, 0.14);
+    const middle = up(TORSO + HEAD + 0.03);
+    for (let i = 0; i < DOTS.head; i++) {
+      const a = i / DOTS.head * Math.PI * 2 + lean;
+      dots.push({ x: middle.x + Math.sin(a) * HEAD, y: middle.y + Math.cos(a) * HEAD, dx: Math.cos(a), dy: -Math.sin(a) });
+    }
+    return dots;
+  }
+
+  /* ---- The shows ----
+   * Each is given the stage (see play) and returns
+   *   cards     every card, with its picture in `pic`
+   *   place     (card, time) -> { x, y, w, roll, flip, depth }
+   *   under     (time) draws whatever goes behind the cards
+   *   leave     when the letters start to form
+   *   wordsAt   when they are finished
+   *   end       when everything is still
+   */
+  const SHOWS = {};
+
+  SHOWS.tornado = function (stage) {
+    const { o, g, W, H } = stage, plan = arrange(o.lines, o.area), count = plan.spots.length, wide = Math.min(W, H * 0.6);
+    const wordsAt = LEAVE + plan.letters * PER_LETTER + FLY + 0.25;
+
+    // Which spot each card heads for is mixed up, so every letter is drawn from
+    // all over the tornado.
+    const cards = stage.mixed(plan.spots).map((spot, i) => {
+      const rand = Math.random;
+      return Object.assign(stage.card(i), {
+        spot: spot,
+        start: i / count * POUR,
+        leave: LEAVE + spot.letter * PER_LETTER + rand() * 0.25,
+        high: Math.pow(rand(), 0.75), wide: 0.7 + rand() * 0.45, around: rand() * Math.PI * 2, phase: rand() * 6.28
+      });
+    });
+
+    const turned = (t) => 3 * t + 0.75 * t * t;                      // spins faster and faster
+    const middle = (t, h) => W / 2 + Math.sin(t * 1.6) * wide * 0.11 + Math.sin(t * 2.7 + h * 4) * wide * 0.05;
+    const reach = (h) => wide * (0.05 + 0.4 * Math.pow(h, 1.4));
+    const level = (h) => H * 0.9 - h * H * 0.76;
+
+    function place(c, t) {
+      if (t < c.start) { return stage.waiting(c); }
+      const h = clamp(c.high + 0.07 * Math.sin(t * 1.3 + c.phase)), angle = c.around + turned(t) * (1.35 - 0.75 * h), r = reach(h) * c.wide;
+      const near = Math.sin(angle), age = t - c.start;
+      const p = {
+        x: middle(t, h) + Math.cos(angle) * r, y: level(h) + near * r * 0.28,
+        w: o.cardWidth * (0.6 + 0.25 * near), roll: c.roll * age, flip: c.flip * age, depth: near
+      };
+      const up = smooth(clamp(age / RISE));
+      p.x = c.fromX + (p.x - c.fromX) * up;
+      p.y = c.fromY + (p.y - c.fromY) * up;
+      p.w = o.cardWidth + (p.w - o.cardWidth) * up;
+      return stage.toLetter(p, c, t, wordsAt);
+    }
+
+    // Faint rings of wind, so the funnel has a shape between the cards.
+    function under(t) {
+      const strength = smooth(clamp((t - 0.4) / 1.2)) * (1 - smooth(clamp((t - LEAVE) / 1.4)));
+      if (!strength) { return; }
+      g.lineCap = 'round';
+      for (let i = 0; i < 26; i++) {
+        const h = i / 25, r = reach(h) * 1.05, a = turned(t) * (1.5 - 0.7 * h) + i * 2.4;
+        g.beginPath();
+        g.ellipse(middle(t, h), level(h), r, r * 0.28, 0, a, a + 3.6);
+        g.lineWidth = 1.5 + 5 * h;
+        g.strokeStyle = 'rgba(255,255,255,' + 0.13 * strength + ')';
+        g.stroke();
+      }
+    }
+
+    return { cards, place, under, leave: LEAVE, wordsAt, end: wordsAt + WAVE + HOP };
+  };
+
+  SHOWS.dance = function (stage) {
+    const { o, g, W, H } = stage, plan = arrange(o.lines, o.area), count = plan.spots.length;
+    const size = Math.min(H * 0.55, W), floor = H * 0.53 + size / 2;
+
+    const steps = [];
+    let next = POUR + RISE * 0.6;                                    // the last few cards catch up
+    DANCE.forEach((s) => {
+      steps.push({ at: next, long: s[1] * BEAT, pose: POSES[s[0]], hop: s[2] || 0, turns: s[3] || 0 });
+      next += s[1] * BEAT;
+    });
+    const leap = steps[steps.length - 1], boom = leap.at + leap.long / 2;
+    const wordsAt = boom + BURST + plan.letters * PER_LETTER * 0.7 + FLY + 0.25;
+
+    // The dancer at one moment: every dot's place on the screen.
+    function dancer(t) {
+      let n = steps.length - 1;
+      while (n > 0 && steps[n].at > t) { n--; }
+      const s = steps[n], v = clamp((t - s.at) / s.long), before = n ? steps[n - 1].pose : POSES.stand;
+      const spin = smooth(v) * s.turns * Math.PI * 2, hop = Math.sin(v * Math.PI) * s.hop;
+      // Each move is quick, then held until the next beat.
+      const dots = figure(blend(before, s.pose, smooth(clamp((t - s.at) / Math.min(s.long, BEAT * 0.8))))).map((d) => ({
+        x: W / 2 + d.x * Math.cos(spin) * size, y: floor - (d.y + hop) * size,
+        roll: Math.atan2(d.dx * Math.cos(spin), d.dy)
+      }));
+      return { dots, spin, hop };
+    }
+    let latest = null, at = null;
+    const now = (t) => {
+      t = Math.min(t, boom);
+      if (t !== at) { latest = dancer(t); at = t; }
+      return latest;
+    };
+
+    // Every card is part of the dancer, a few deep, so there are enough to spell
+    // with. The burst throws them outward to fill the screen.
+    const total = DOTS.head + DOTS.body + 2 * (DOTS.arm + DOTS.leg), order = stage.mixed([...Array(total).keys()]);
+    const last = dancer(boom).dots, heart = { x: W / 2, y: floor - (0.55 + leap.hop) * size };
+    const cards = stage.mixed(plan.spots).map((spot, i) => {
+      const dot = order[i % total], rand = Math.random;
+      const angle = Math.atan2(last[dot].y - heart.y, last[dot].x - heart.x) + (rand() - 0.5) * 3, far = Math.sqrt(rand());
+      return Object.assign(stage.card(i), {
+        spot: spot, dot: dot, start: i / count * POUR,
+        leave: boom + BURST + spot.letter * PER_LETTER * 0.7 + rand() * 0.25,
+        burstX: heart.x + Math.cos(angle) * far * W * 0.5, burstY: heart.y + Math.sin(angle) * far * H * (Math.sin(angle) < 0 ? 0.36 : 0.45),
+        near: 0.5 + rand() * 0.5, tumble: 1 + rand() * 11, phase: rand() * 6.28
+      });
+    });
+
+    function place(c, t) {
+      if (t < c.start) { return stage.waiting(c); }
+      const d = now(t), dot = d.dots[c.dot], small = size * 0.07;
+      if (t < boom) {
+        const age = t - c.start, v = clamp(age / RISE), e = land(v), s = smooth(v);
+        return {
+          x: mix(c.fromX, dot.x, e), y: mix(c.fromY, dot.y, e), w: mix(o.cardWidth, small, s),
+          roll: mix(c.roll * age, dot.roll, s), flip: c.flip * age * (1 - s) + d.spin, depth: 5 + c.dot / 100
+        };
+      }
+      // Out fast, then hanging in the air, sinking a little.
+      const age = t - boom, out = 1 - Math.exp(-5 * age);
+      return stage.toLetter({
+        x: mix(dot.x, c.burstX, out) + Math.sin(age * 2 + c.phase) * 6 * out, y: mix(dot.y, c.burstY, out) + 14 * age * age,
+        w: mix(small, o.cardWidth * c.near, out), roll: dot.roll + c.roll * age, flip: c.tumble * age, depth: c.near
+      }, c, t, wordsAt);
+    }
+
+    function under(t) {
+      // A shadow on the floor, smaller while the dancer is in the air.
+      const r = size * 0.27 * (1 - 1.5 * now(t).hop), strength = smooth(clamp((t - 0.6) / 1.2)) * (1 - clamp((t - boom) / 0.25));
+      if (strength) {
+        g.beginPath();
+        g.ellipse(W / 2, floor + size * 0.03, r, r * 0.16, 0, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(0,0,0,' + 0.35 * strength + ')';
+        g.fill();
+      }
+      // Rings rushing out from the burst.
+      [0, 0.1].forEach((late) => {
+        const v = (t - boom - late) / 0.6;
+        if (v <= 0 || v >= 1) { return; }
+        g.beginPath();
+        g.arc(heart.x, heart.y, size * (0.1 + 0.9 * (1 - (1 - v) * (1 - v))), 0, Math.PI * 2);
+        g.lineWidth = 1 + 16 * (1 - v);
+        g.strokeStyle = 'rgba(255,255,255,' + 0.4 * (1 - v) + ')';
+        g.stroke();
+      });
+    }
+
+    return { cards, place, under, leave: boom, wordsAt, end: wordsAt + WAVE + HOP };
+  };
+
+  /* ---- Playing one ----
+   * o.show      which show, by its name in SHOWS
    * o.lines     the words, one string for each line
    * o.area      where they go: { left, top, width, height } on the screen
    * o.piles     the four foundations: { x, y, suit }, by their top left corners
@@ -125,51 +360,31 @@
     canvas.width = W * sharp;
     canvas.height = H * sharp;
 
-    const plan = arrange(o.lines, o.area), count = plan.spots.length, wide = Math.min(W, H * 0.6);
     const pics = {}, RANKS = 'KQJT98765432A';
     const backPic = picture(Math.round(o.cardWidth * 2), (c, w, h) => { try { c.drawImage(o.back, 0, 0, w, h); } catch (e) { c.fillStyle = '#24508f'; c.fillRect(0, 0, w, h); } });
-    const wordsAt = LEAVE + plan.letters * PER_LETTER + FLY + 0.25, end = wordsAt + WAVE + HOP;
 
-    // Which spot each card heads for is mixed up, so every letter is drawn from
-    // all over the tornado.
-    const order = plan.spots.map((s, i) => i);
-    for (let i = count - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-
-    const cards = order.map((n, i) => {
-      const spot = plan.spots[n], pile = o.piles[i % 4], name = RANKS[Math.floor(i / 4) % 13] + pile.suit;
-      pics[name] = pics[name] || face(name, Math.round(o.cardWidth * 2), o.paths);
-      const rand = Math.random;
-      return {
-        pic: pics[name], spot: spot, i: i,
-        fromX: pile.x + o.cardWidth / 2, fromY: pile.y + o.cardWidth * SHAPE / 2,
-        start: i / count * POUR,
-        leave: LEAVE + spot.letter * PER_LETTER + rand() * 0.25,
-        high: Math.pow(rand(), 0.75), wide: 0.7 + rand() * 0.45, around: rand() * Math.PI * 2, phase: rand() * 6.28,
-        roll: (rand() - 0.5) * 5, flip: 3 + rand() * 5
-      };
-    });
-
-    const turned = (t) => 3 * t + 0.75 * t * t;                      // spins faster and faster
-    const middle = (t, h) => W / 2 + Math.sin(t * 1.6) * wide * 0.11 + Math.sin(t * 2.7 + h * 4) * wide * 0.05;
-    const reach = (h) => wide * (0.05 + 0.4 * Math.pow(h, 1.4));
-    const level = (h) => H * 0.9 - h * H * 0.76;
-
-    // Where a card is, before drawing: { x, y, w, roll, flip, depth }.
-    function place(c, t) {
-      if (t < c.start) { return { x: c.fromX, y: c.fromY, w: o.cardWidth, roll: 0, flip: 0, depth: -10 - c.i }; }
-      const h = clamp(c.high + 0.07 * Math.sin(t * 1.3 + c.phase)), angle = c.around + turned(t) * (1.35 - 0.75 * h), r = reach(h) * c.wide;
-      const near = Math.sin(angle), age = t - c.start;
-      const p = {
-        x: middle(t, h) + Math.cos(angle) * r, y: level(h) + near * r * 0.28,
-        w: o.cardWidth * (0.6 + 0.25 * near), roll: c.roll * age, flip: c.flip * age, depth: near
-      };
-      const up = smooth(clamp(age / RISE));
-      p.x = c.fromX + (p.x - c.fromX) * up;
-      p.y = c.fromY + (p.y - c.fromY) * up;
-      p.w = o.cardWidth + (p.w - o.cardWidth) * up;
-
-      const out = clamp((t - c.leave) / FLY);
-      if (out > 0) {
+    // What every show needs.
+    const stage = {
+      o, g, W, H,
+      mixed: (list) => {
+        const out = list.slice();
+        for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+        return out;
+      },
+      // The i-th card off the foundations, taking one from each in turn.
+      card: (i) => {
+        const pile = o.piles[i % 4], name = RANKS[Math.floor(i / 4) % 13] + pile.suit;
+        pics[name] = pics[name] || face(name, Math.round(o.cardWidth * 2), o.paths);
+        return {
+          pic: pics[name], i: i, fromX: pile.x + o.cardWidth / 2, fromY: pile.y + o.cardWidth * SHAPE / 2,
+          roll: (Math.random() - 0.5) * 5, flip: 3 + Math.random() * 5
+        };
+      },
+      waiting: (c) => ({ x: c.fromX, y: c.fromY, w: o.cardWidth, roll: 0, flip: 0, depth: -10 - c.i }),
+      // Takes a card from where the show has it, p, to its place in a letter.
+      toLetter: (p, c, t, wordsAt) => {
+        const out = clamp((t - c.leave) / FLY);
+        if (!out) { return p; }
         const e = land(out), s = smooth(out);
         p.x += (c.spot.x - p.x) * e;
         p.y += (c.spot.y - p.y) * e;
@@ -183,32 +398,18 @@
           p.w *= 1 + 0.35 * Math.sin(ripple * Math.PI);
           p.depth += 1;
         }
+        return p;
       }
-      return p;
-    }
-
-    // Faint rings of wind, so the funnel has a shape between the cards.
-    function wind(t) {
-      const strength = smooth(clamp((t - 0.4) / 1.2)) * (1 - smooth(clamp((t - LEAVE) / 1.4)));
-      if (!strength) { return; }
-      g.lineCap = 'round';
-      for (let i = 0; i < 26; i++) {
-        const h = i / 25, r = reach(h) * 1.05, a = turned(t) * (1.5 - 0.7 * h) + i * 2.4;
-        g.beginPath();
-        g.ellipse(middle(t, h), level(h), r, r * 0.28, 0, a, a + 3.6);
-        g.lineWidth = 1.5 + 5 * h;
-        g.strokeStyle = 'rgba(255,255,255,' + 0.13 * strength + ')';
-        g.stroke();
-      }
-    }
+    };
+    const show = SHOWS[o.show](stage), wordsAt = show.wordsAt, end = show.end;
 
     function draw(t) {
       g.setTransform(sharp, 0, 0, sharp, 0, 0);
       g.clearRect(0, 0, W, H);
-      g.fillStyle = 'rgba(0,0,0,' + (0.45 * smooth(clamp(t / 1.5)) - 0.15 * smooth(clamp((t - LEAVE) / 2))) + ')';
+      g.fillStyle = 'rgba(0,0,0,' + (0.45 * smooth(clamp(t / 1.5)) - 0.15 * smooth(clamp((t - show.leave) / 2))) + ')';
       g.fillRect(0, 0, W, H);
-      wind(t);
-      cards.map((c) => ({ c: c, p: place(c, t) })).sort((a, b) => a.p.depth - b.p.depth).forEach((d) => {
+      show.under(t);
+      show.cards.map((c) => ({ c: c, p: show.place(c, t) })).sort((a, b) => a.p.depth - b.p.depth).forEach((d) => {
         const p = d.p, turn = Math.cos(p.flip), h = p.w * SHAPE;
         const cos = Math.cos(p.roll) * sharp, sin = Math.sin(p.roll) * sharp, thin = Math.max(0.06, Math.abs(turn));
         g.setTransform(cos * thin, sin * thin, -sin, cos, p.x * sharp, p.y * sharp);
@@ -237,5 +438,5 @@
     };
   }
 
-  root.Party = { play, dotsOf, arrange, FONT };
+  root.Party = { play, dotsOf, arrange, figure, POSES, SHOWS, FONT };
 })(this);
