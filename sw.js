@@ -2,7 +2,7 @@
  * Keeps the whole game on the phone so it runs without internet.
  * After changing any file, raise VERSION or phones will keep the old copy.
  */
-const VERSION = 'valitaire-5';
+const VERSION = 'valitaire-6';
 const FILES = ['./', 'index.html', 'style.css', 'js/engine.js', 'js/deals.js', 'js/personal.js', 'js/party.js', 'js/ui.js',
   'manifest.json', 'icon-180.png'];
 

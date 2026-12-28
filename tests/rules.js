@@ -125,5 +125,29 @@ Object.keys(Party.POSES).forEach((name) => {
   eq(Math.abs(Math.min(...dots.map((d) => d.y))) < 0.05, true, 'the dancer stands on the ground in ' + name);
 });
 
+// The fireworks, on a pretend screen that leaves out the letters.
+[[390, 844], [320, 568]].forEach(([W, H]) => {
+  const o = { lines: ['YOU DID', 'GOOD', 'KID!'], area: { left: 15, top: 60, width: W - 30, height: H / 2 }, cardWidth: W * 0.13 };
+  const show = Party.SHOWS.fireworks({
+    o, W, H, mixed: (list) => list.slice().reverse(),
+    card: (i) => ({ i, fromX: W * (0.1 + 0.13 * (i % 4)), fromY: 100, roll: 2, flip: 5 }),
+    waiting: (c) => ({ x: c.fromX, y: c.fromY, w: o.cardWidth }), toLetter: (p) => p
+  });
+  let away = 0, jump = 0, moving = 0, before = null;
+  for (let t = 0; t < show.wordsAt; t += 1 / 60) {
+    const now = show.cards.map((c) => show.place(c, t));
+    now.forEach((p, i) => {
+      if (!(p.x > 0 && p.x < W && p.y < H)) { away++; }
+      if (!before) { return; }
+      const far = Math.hypot(p.x - before[i].x, p.y - before[i].y);
+      jump = Math.max(jump, far);
+      if (t - 1 / 60 > show.leave - 0.3 && far > 0) { moving++; }
+    });
+    before = now;
+  }
+  eq([away, moving, jump < H * 0.05], [0, 0, true], 'the fireworks stay on the screen, come to rest and never jump at ' + W + ' by ' + H + ' (furthest ' + jump + ')');
+  eq(show.cards.every((c) => c.leave >= show.leave && c.leave < show.wordsAt - 0.95), true, 'the sign waits for the last card to land');
+});
+
 print('rules: ' + passed + ' passed, ' + failed + ' failed');
 if (failed) { quit(1); }

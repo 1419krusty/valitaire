@@ -6,6 +6,8 @@
  *   tornado   the cards pour into a tornado, and the letters fly out of it
  *   dance     the cards make a stick figure, who dances, leaps and bursts into
  *             the letters
+ *   fireworks small decks shoot up and burst, and the fallen cards rise as the
+ *             letters
  *
  * Everything is drawn on one canvas. A frame depends only on the time, so the
  * finished words can also be drawn at once, without the show.
@@ -19,6 +21,8 @@
   const LEAVE = 4.6;           // when the first letter starts to leave the tornado
   const BEAT = 0.42;           // of the dance
   const BURST = 0.75;          // from the dancer bursting to the first letter starting to form
+  const GATHER = 0.8;          // each card's trip to its firework
+  const CLIMB = 0.75;          // from a firework leaving the ground to its burst
   const PER_LETTER = 0.15;     // between letters
   const FLY = 0.95;            // each card's trip to its letter
   const WAVE = 1.2;            // how long a ripple takes to cross the finished words
@@ -341,6 +345,160 @@
     }
 
     return { cards, place, under, leave: boom, wordsAt, end: wordsAt + WAVE + HOP };
+  };
+
+  // The fireworks, in the order they go off: which deck along the bottom, when it
+  // leaves, where on the screen it bursts, and the color of its sparks.
+  const ROCKETS = [
+    { pad: 2, at: 2.6, x: 0.46, y: 0.36, color: '255,213,74' },
+    { pad: 4, at: 3.3, x: 0.64, y: 0.27, color: '255,255,255' },
+    { pad: 0, at: 4, x: 0.36, y: 0.3, color: '255,150,110' },
+    { pad: 5, at: 4.7, x: 0.6, y: 0.4, color: '255,213,74' },
+    { pad: 1, at: 5.4, x: 0.38, y: 0.24, color: '255,255,255' },
+    { pad: 3, at: 5.65, x: 0.6, y: 0.34, color: '255,213,74' }
+  ];
+
+  SHOWS.fireworks = function (stage) {
+    const { o, g, W, H } = stage, plan = arrange(o.lines, o.area), count = plan.spots.length;
+    const deckWidth = o.cardWidth * 0.75, thick = o.cardWidth * 0.014, floor = H * 0.98;
+
+    // One deck for each firework, waiting in a row along the bottom. One nearer
+    // the side of the screen makes a smaller burst, so its cards stay in view.
+    const shells = ROCKETS.map((r) => {
+      const x = r.x * W, y = r.y * H;
+      return {
+        fromX: (r.pad + 0.5) / ROCKETS.length * W, fromY: floor - deckWidth * SHAPE / 2, x, y, launch: r.at, boom: r.at + CLIMB,
+        size: Math.min(W * 0.42, H * 0.21, Math.min(x, W - x) - o.cardWidth * 0.3), color: r.color, cards: []
+      };
+    });
+    const climb = (s, t) => {
+      const v = clamp((t - s.launch) / CLIMB), e = 1 - (1 - v) * (1 - v);
+      return { x: mix(s.fromX, s.x, e * v), y: mix(s.fromY, s.y, e) };
+    };
+
+    const cards = stage.mixed(plan.spots).map((spot, i) => {
+      const shell = shells[i % shells.length], c = Object.assign(stage.card(i), { spot, shell, slot: shell.cards.length, start: i / count * POUR });
+      shell.cards.push(c);
+      return c;
+    });
+
+    // Each burst is two rings. Its cards shoot out, slow down in the air, and
+    // flutter to a heap along the floor.
+    const thrown = (age) => 1 - Math.exp(-4 * age);
+    const fallen = (age) => H * 0.42 * (age - (1 - Math.exp(-1.5 * age)) / 1.5);
+    const height = (c, age) => c.shell.y + c.outY * thrown(age) + fallen(age) * c.heavy;
+    shells.forEach((s) => {
+      const outer = Math.round(s.cards.length * 0.6);
+      s.cards.forEach((c, n) => {
+        const rand = Math.random, ring = n < outer, angle = (ring ? n / outer : (n - outer + 0.5) / (s.cards.length - outer)) * Math.PI * 2 + (rand() - 0.5) * 0.12;
+        const far = s.size * (ring ? 1 : 0.55) * (0.95 + rand() * 0.1);
+        c.outX = Math.cos(angle) * far;
+        c.outY = Math.sin(angle) * far;
+        c.point = Math.atan2(Math.cos(angle), -Math.sin(angle));     // the way it is thrown
+        c.near = 0.36 + rand() * 0.3;
+        c.heavy = 0.88 + rand() * 0.3;
+        c.phase = rand() * 6.28;
+        const w = o.cardWidth * c.near, edge = w * 0.75;
+        c.drift = mix(s.x + c.outX, mix(edge, W - edge, rand()), 0.55);
+        c.drift = Math.max(edge, Math.min(W - edge, c.drift)) - s.x - c.outX;
+        // The smaller cards are at the back of the heap, so they lie higher.
+        const rest = floor - w * SHAPE / 2 - ((0.66 - c.near) / 0.3 * 0.7 + rand() * 0.3) * H * 0.075;
+        let early = 0, late = 10;
+        for (let k = 0; k < 30; k++) { const half = (early + late) / 2; if (height(c, half) < rest) { early = half; } else { late = half; } }
+        c.falls = late;
+        c.flips = Math.PI * (2 + Math.floor(rand() * 4));              // whole or half turns, so it lands flat
+      });
+    });
+
+    const rise = Math.max(...cards.map((c) => c.shell.boom + c.falls)) + 0.4;
+    cards.forEach((c) => { c.leave = rise + c.spot.line * 0.35 + clamp(c.spot.x / W) * 0.5 + Math.random() * 0.2; });
+    const wordsAt = rise + (o.lines.length - 1) * 0.35 + 0.7 + FLY + 0.1;
+
+    // Where a card is, this long after its firework went off.
+    function flying(c, age) {
+      age = Math.min(age, c.falls);
+      const v = age / c.falls;
+      return {
+        x: c.shell.x + c.outX * thrown(age) + c.drift * smooth(v) + Math.sin(age * 4 + c.phase) * Math.sin(v * Math.PI) * o.cardWidth * 0.15,
+        y: height(c, age)
+      };
+    }
+
+    function place(c, t) {
+      if (t < c.start) { return stage.waiting(c); }
+      const s = c.shell, side = (c.slot - s.cards.length / 2) * thick * 0.4;
+      if (t < s.boom) {
+        const age = t - c.start, v = smooth(clamp(age / GATHER)), deck = climb(s, t);
+        return {
+          x: mix(c.fromX, deck.x + side, v), y: mix(c.fromY, deck.y - c.slot * thick, v), w: mix(o.cardWidth, deckWidth, v),
+          roll: c.roll * age * (1 - v), flip: c.flip * age * (1 - v), depth: 5 + c.slot / 100
+        };
+      }
+      const age = Math.min(t - s.boom, c.falls), out = thrown(age), p = flying(c, age), stack = 1 - out;
+      return stage.toLetter({
+        x: p.x + side * stack, y: p.y - c.slot * thick * stack, w: mix(deckWidth, o.cardWidth * c.near, out),
+        roll: c.point * out + c.roll * 0.5 * age, flip: c.flips * age / c.falls, depth: c.near
+      }, c, t, wordsAt);
+    }
+
+    function under(t) {
+      g.lineCap = 'round';
+      shells.forEach((s) => {
+        const age = t - s.boom;
+        // Sparks trailing the deck on its way up.
+        if (t > s.launch && age < 0.35) {
+          const head = climb(s, t), fade = 1 - clamp(age / 0.35);
+          for (let i = 1; i <= 30; i++) {
+            const at = climb(s, t - i * 0.012), old = i / 31;
+            if (at.y - head.y < 1 && age < 0) { continue; }
+            g.beginPath();
+            g.arc(at.x + Math.sin(i * 2.4 + t * 30) * deckWidth * (0.12 + 0.3 * old), at.y + deckWidth * 0.6, deckWidth * 0.075 * (1.2 - old), 0, Math.PI * 2);
+            g.fillStyle = 'rgba(' + s.color + ',' + 0.9 * fade * (1 - old) + ')';
+            g.fill();
+          }
+        }
+        if (age <= 0) { return; }
+        // The flash, and a ring rushing out.
+        if (age < 0.45) {
+          const v = age / 0.45, r = s.size * (0.5 + 0.9 * v), glow = g.createRadialGradient(s.x, s.y, 0, s.x, s.y, r);
+          glow.addColorStop(0, 'rgba(255,255,255,' + 0.9 * (1 - v) + ')');
+          glow.addColorStop(0.35, 'rgba(' + s.color + ',' + 0.5 * (1 - v) + ')');
+          glow.addColorStop(1, 'rgba(' + s.color + ',0)');
+          g.fillStyle = glow;
+          g.beginPath();
+          g.arc(s.x, s.y, r, 0, Math.PI * 2);
+          g.fill();
+        }
+        // Loose sparks, thrown a little past the cards.
+        if (age < 1.3) {
+          g.beginPath();
+          for (let i = 0; i < 40; i++) {
+            const a = i * 2.4, far = s.size * (0.75 + 0.6 * ((i * 7) % 11) / 10);
+            const spark = (v) => ({ x: s.x + Math.cos(a) * far * thrown(v), y: s.y + Math.sin(a) * far * thrown(v) + H * 0.07 * v * v });
+            const from = spark(Math.max(0, age - 0.05)), to = spark(age);
+            g.moveTo(from.x, from.y);
+            g.lineTo(to.x, to.y + 0.1);
+          }
+          g.lineWidth = o.cardWidth * 0.07;
+          g.strokeStyle = 'rgba(' + s.color + ',' + (1 - age / 1.3) + ')';
+          g.stroke();
+        }
+        // A streak behind every card.
+        if (age < 0.9) {
+          g.beginPath();
+          s.cards.forEach((c) => {
+            const a = flying(c, Math.max(0, age - 0.22)), b = flying(c, age);
+            g.moveTo(a.x, a.y);
+            g.lineTo(b.x, b.y);
+          });
+          g.lineWidth = o.cardWidth * 0.06;
+          g.strokeStyle = 'rgba(' + s.color + ',' + 0.85 * (1 - age / 0.9) + ')';
+          g.stroke();
+        }
+      });
+    }
+
+    return { cards, place, under, leave: rise, wordsAt, end: wordsAt + WAVE + HOP };
   };
 
   /* ---- Playing one ----
